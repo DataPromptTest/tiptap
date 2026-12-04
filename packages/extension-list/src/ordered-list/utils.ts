@@ -99,8 +99,9 @@ function interruptsLazyContinuation(line: string): boolean {
 }
 
 /**
- * Removes the blank lines at both ends and the indentation shared by all other lines,
- * so relative indentation (for example inside a code block) is kept.
+ * Removes the blank lines at both ends. When the content starts with a list, it also removes
+ * the indentation shared by all lines, so sibling items stay siblings. Other content keeps
+ * its indentation, so an indented code block stays a code block.
  */
 function dedentLines(lines: string[]): string[] {
   const trimmed = lines.slice(
@@ -113,6 +114,13 @@ function dedentLines(lines: string[]): string[] {
 
   if (indents.length === 0) {
     return []
+  }
+
+  const first = trimmed[0].trimStart()
+
+  if (!PARAGRAPH_INTERRUPTERS.bulletItem.test(first) && !isOrderedListMarkerLine(first)) {
+    // Four or more columns left over make an indented code block, so keep them
+    return indents[0] >= 4 ? trimmed : [trimmed[0].trimStart(), ...trimmed.slice(1)]
   }
 
   const common = Math.min(...indents)
