@@ -22,6 +22,11 @@ const para = (value: string) => ({ type: 'paragraph', content: [txt(value)] })
 const li = (...content: unknown[]) => ({ type: 'listItem', content })
 const ul = (...items: unknown[]) => ({ type: 'bulletList', content: items })
 const ol = (...items: unknown[]) => ({ type: 'orderedList', content: items })
+const olAttrs = (attrs: Record<string, unknown> | undefined, ...items: unknown[]) => ({
+  type: 'orderedList',
+  attrs,
+  content: items,
+})
 const doc = (...content: unknown[]) => ({ type: 'doc', content })
 
 describe('list indentation on parse', () => {
@@ -104,14 +109,68 @@ describe('list indentation on parse', () => {
     )
   })
 
-  it.each(['10. ', '1) ', 'a. ', 'i. '])('keeps bullets flat under an item marked %j', marker => {
-    const markdown = [`${marker}Item one`, '    - a', '    - b', '    - c'].join('\n')
-    const parsed = manager().parse(markdown) as any
+  it.each([
+    ['10. ', '11. ', { start: 10 }],
+    ['1) ', '2) ', undefined],
+    ['a. ', 'b. ', { type: 'a' }],
+  ])('keeps bullets flat under items marked %j', (first, second, attrs) => {
+    const markdown = [
+      `${first}Item one`,
+      '    - a',
+      '    - b',
+      '    - c',
+      `${second}Item two`,
+      '     - d',
+      '     - e',
+    ].join('\n')
 
-    expect(parsed.content[0].content[0].content).toEqual([
-      para('Item one'),
-      ul(li(para('a')), li(para('b')), li(para('c'))),
-    ])
+    expect(manager().parse(markdown)).toEqual(
+      doc(
+        olAttrs(
+          attrs,
+          li(para('Item one'), ul(li(para('a')), li(para('b')), li(para('c')))),
+          li(para('Item two'), ul(li(para('d')), li(para('e')))),
+        ),
+      ),
+    )
+  })
+
+  it('nests a bullet under a non-numeric ordered item', () => {
+    const markdown = ['a. Item', '    - a', '      - a1', '    - b'].join('\n')
+
+    expect(manager().parse(markdown)).toEqual(
+      doc(
+        olAttrs(
+          { type: 'a' },
+          li(para('Item'), ul(li(para('a'), ul(li(para('a1')))), li(para('b')))),
+        ),
+      ),
+    )
+  })
+
+  it('nests a third level under a bullet inside an ordered item', () => {
+    const markdown = [
+      '1. Item',
+      '    - a',
+      '      - a1',
+      '        - a11',
+      '      - a2',
+      '    - b',
+    ].join('\n')
+
+    expect(manager().parse(markdown)).toEqual(
+      doc(
+        ol(
+          li(
+            para('Item'),
+            ul(
+              li(para('a'), ul(li(para('a1'), ul(li(para('a11')))), li(para('a2')))),
+              li(para('b')),
+            ),
+          ),
+        ),
+      ),
+    )
   })
 
   it('keeps a paragraph after a blank line inside an ordered item', () => {
