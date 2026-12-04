@@ -1,3 +1,5 @@
+import { Blockquote } from '@tiptap/extension-blockquote'
+import { CodeBlock } from '@tiptap/extension-code-block'
 import { Document } from '@tiptap/extension-document'
 import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list'
 import { Paragraph } from '@tiptap/extension-paragraph'
@@ -120,6 +122,81 @@ describe('list indentation on parse', () => {
     expect(manager().parse(markdown)).toEqual(
       doc(ol(li(para('Item'), para('more text')), li(para('Next')))),
     )
+  })
+
+  describe('other content inside an ordered item', () => {
+    const blockManager = () =>
+      new MarkdownManager({
+        extensions: [
+          Document,
+          Paragraph,
+          Text,
+          Blockquote,
+          CodeBlock,
+          BulletList,
+          OrderedList,
+          ListItem,
+        ],
+      } as any)
+
+    it('keeps a continuation line in the item paragraph', () => {
+      const markdown = ['1. Item', '   continued', '2. Next'].join('\n')
+
+      expect(blockManager().parse(markdown)).toEqual(
+        doc(ol(li(para('Item\ncontinued')), li(para('Next')))),
+      )
+    })
+
+    it('keeps a blockquote inside an ordered item', () => {
+      const markdown = ['1. Item', '   > quoted', '2. Next'].join('\n')
+
+      expect(blockManager().parse(markdown)).toEqual(
+        doc(
+          ol(li(para('Item'), { type: 'blockquote', content: [para('quoted')] }), li(para('Next'))),
+        ),
+      )
+    })
+
+    it('keeps the indentation inside a fenced code block in an ordered item', () => {
+      const markdown = [
+        '1. Item',
+        '   ```js',
+        '   const a = 1',
+        '     nested()',
+        '   ```',
+        '2. Next',
+      ].join('\n')
+
+      expect(blockManager().parse(markdown)).toEqual(
+        doc(
+          ol(
+            li(para('Item'), {
+              type: 'codeBlock',
+              attrs: { language: 'js' },
+              content: [txt('const a = 1\n  nested()')],
+            }),
+            li(para('Next')),
+          ),
+        ),
+      )
+    })
+
+    it('keeps the indentation inside an indented code block in an ordered item', () => {
+      const markdown = ['1. Item', '', '       code line', '         deeper', '2. Next'].join('\n')
+
+      expect(blockManager().parse(markdown)).toEqual(
+        doc(
+          ol(
+            li(para('Item'), {
+              type: 'codeBlock',
+              attrs: { language: null },
+              content: [txt('code line\n  deeper')],
+            }),
+            li(para('Next')),
+          ),
+        ),
+      )
+    })
   })
 })
 
