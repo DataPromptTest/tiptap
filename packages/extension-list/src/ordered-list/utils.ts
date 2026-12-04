@@ -98,6 +98,36 @@ function interruptsLazyContinuation(line: string): boolean {
   return Object.values(PARAGRAPH_INTERRUPTERS).some(pattern => pattern.test(line))
 }
 
+/**
+ * Removes the blank lines at both ends. When the content starts with a list, it also removes
+ * the indentation shared by all lines, so sibling items stay siblings. Other content keeps
+ * its indentation, so an indented code block stays a code block.
+ */
+function dedentLines(lines: string[]): string[] {
+  const trimmed = lines.slice(
+    lines.findIndex(line => line.trim() !== ''),
+    lines.length - [...lines].reverse().findIndex(line => line.trim() !== ''),
+  )
+  const indents = trimmed
+    .filter(line => line.trim() !== '')
+    .map(line => line.length - line.trimStart().length)
+
+  if (indents.length === 0) {
+    return []
+  }
+
+  const first = trimmed[0].trimStart()
+
+  if (!PARAGRAPH_INTERRUPTERS.bulletItem.test(first) && !isOrderedListMarkerLine(first)) {
+    // Four or more columns left over make an indented code block, so keep them
+    return indents[0] >= 4 ? trimmed : [trimmed[0].trimStart(), ...trimmed.slice(1)]
+  }
+
+  const common = Math.min(...indents)
+
+  return trimmed.map(line => line.slice(Math.min(common, line.length - line.trimStart().length)))
+}
+
 function splitItemContent(contentLines: string[]): {
   paragraphLines: string[]
   blockLines: string[]
@@ -187,7 +217,8 @@ export function collectOrderedListItems(lines: string[]): [OrderedListItem[], nu
         // Strip the indentation only up to the whitespace that is actually present,
         // so an under-indented line (e.g. a single leading space) keeps its first character.
         const leadingWhitespace = nextLine.length - nextLine.trimStart().length
-        const contentIndent = indentLevel + marker.length + 1
+        // Marker, separator and the space after it
+        const contentIndent = indentLevel + marker.length + 2
         itemLines.push(nextLine)
         itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)))
         nextLineIndex += 1
@@ -307,7 +338,7 @@ export function buildNestedStructure(
         })
       }
 
-      const additionalContent = blockLines.join('\n').trim()
+      const additionalContent = dedentLines(blockLines).join('\n')
       if (additionalContent) {
         const blockTokens = lexer.blockTokens(additionalContent)
         tokens.push(...blockTokens)
