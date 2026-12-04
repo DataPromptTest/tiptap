@@ -98,6 +98,28 @@ function interruptsLazyContinuation(line: string): boolean {
   return Object.values(PARAGRAPH_INTERRUPTERS).some(pattern => pattern.test(line))
 }
 
+/**
+ * Removes the blank lines at both ends and the indentation shared by all other lines,
+ * so relative indentation (for example inside a code block) is kept.
+ */
+function dedentLines(lines: string[]): string[] {
+  const trimmed = lines.slice(
+    lines.findIndex(line => line.trim() !== ''),
+    lines.length - [...lines].reverse().findIndex(line => line.trim() !== ''),
+  )
+  const indents = trimmed
+    .filter(line => line.trim() !== '')
+    .map(line => line.length - line.trimStart().length)
+
+  if (indents.length === 0) {
+    return []
+  }
+
+  const common = Math.min(...indents)
+
+  return trimmed.map(line => line.slice(Math.min(common, line.length - line.trimStart().length)))
+}
+
 function splitItemContent(contentLines: string[]): {
   paragraphLines: string[]
   blockLines: string[]
@@ -187,7 +209,8 @@ export function collectOrderedListItems(lines: string[]): [OrderedListItem[], nu
         // Strip the indentation only up to the whitespace that is actually present,
         // so an under-indented line (e.g. a single leading space) keeps its first character.
         const leadingWhitespace = nextLine.length - nextLine.trimStart().length
-        const contentIndent = indentLevel + marker.length + 1
+        // Marker, separator and the space after it
+        const contentIndent = indentLevel + marker.length + 2
         itemLines.push(nextLine)
         itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)))
         nextLineIndex += 1
@@ -307,7 +330,7 @@ export function buildNestedStructure(
         })
       }
 
-      const additionalContent = blockLines.join('\n').trim()
+      const additionalContent = dedentLines(blockLines).join('\n')
       if (additionalContent) {
         const blockTokens = lexer.blockTokens(additionalContent)
         tokens.push(...blockTokens)
