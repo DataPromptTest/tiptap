@@ -175,6 +175,33 @@ describe('list indentation on parse', () => {
     )
   })
 
+  it('keeps bullets flat under a roman-numeral ordered item at 4 spaces', () => {
+    const markdown = ['i. Item one', '    - a', '    - b', 'ii. Item two', '    - c'].join('\n')
+
+    expect(manager().parse(markdown)).toEqual(
+      doc(
+        olAttrs(
+          { type: 'i' },
+          li(para('Item one'), ul(li(para('a')), li(para('b')))),
+          li(para('Item two'), ul(li(para('c')))),
+        ),
+      ),
+    )
+  })
+
+  it('nests a bullet under a roman-numeral ordered item', () => {
+    const markdown = ['i. Item', '    - a', '      - a1', '    - b'].join('\n')
+
+    expect(manager().parse(markdown)).toEqual(
+      doc(
+        olAttrs(
+          { type: 'i' },
+          li(para('Item'), ul(li(para('a'), ul(li(para('a1')))), li(para('b')))),
+        ),
+      ),
+    )
+  })
+
   it('keeps a paragraph after a blank line inside an ordered item', () => {
     const markdown = ['1. Item', '', '    more text', '2. Next'].join('\n')
 
